@@ -1,0 +1,353 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOICE BATTLE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b10;color:white;font-family:Arial,sans-serif}
+header{background:#101722;padding:18px;text-align:center;border-bottom:2px solid #00e88a}
+header h1{color:#00e88a;margin:0;letter-spacing:3px}
+header p{color:#9caab8;font-size:12px}
+main{max-width:650px;margin:auto;padding:15px}
+.panel{background:#111923;border:1px solid #263746;border-radius:15px;padding:18px;margin:15px 0}
+h2{color:#00e88a;font-size:19px}
+input{width:100%;padding:14px;background:#080e15;border:1px solid #344758;border-radius:9px;color:white;margin:7px 0}
+button{border:0;border-radius:9px;padding:13px;background:#00e88a;color:#001b10;font-weight:bold;cursor:pointer;margin:5px}
+button.secondary{background:#263746;color:white}
+button:disabled{opacity:.4}
+.hidden{display:none!important}
+.code{font-size:27px;letter-spacing:3px;color:#00e88a;font-weight:bold;text-align:center}
+.friend{padding:12px;background:#0b121b;border-radius:8px;margin:7px 0}
+#lyrics{font-size:23px;text-align:center;line-height:1.5;padding:25px 5px;color:#fff}
+#score{font-size:65px;text-align:center;color:#00e88a;font-weight:bold}
+#status{text-align:center;color:#a8b8c7}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center}
+.tabs button{flex:1}
+.small{font-size:12px;color:#94a5b5}
+#micLevel{height:12px;background:#263746;border-radius:20px;overflow:hidden}
+#micBar{height:100%;width:0;background:#00e88a}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🎤 VOICE BATTLE</h1>
+<p>DISPUTA DE VOZ // CANTE E VENÇA</p>
+</header>
+
+<main>
+
+<section id="register" class="panel">
+<h2>CRIAR CONTA</h2>
+<p class="small">Entre na arena e receba seu código de jogador.</p>
+<input id="name" placeholder="Seu nome">
+<input id="password" type="password" placeholder="Crie uma senha">
+<button onclick="register()">ENTRAR NO JOGO</button>
+</section>
+
+<section id="home" class="hidden">
+<div class="panel">
+<h2>SEU PERFIL</h2>
+<p id="playerName"></p>
+<div class="code" id="myCode"></div>
+<button class="secondary" onclick="copyCode()">COPIAR CÓDIGO</button>
+</div>
+
+<div class="tabs">
+<button onclick="show('friends')">👥 AMIGOS</button>
+<button onclick="show('battle')">🎤 DISPUTA</button>
+<button onclick="show('ranking')">🏆 RANKING</button>
+</div>
+
+<div id="friends" class="panel hidden">
+<h2>ADICIONAR AMIGO</h2>
+<input id="friendCode" placeholder="Exemplo: 5MDP-U82">
+<button onclick="addFriend()">ADICIONAR</button>
+<div id="friendList"></div>
+</div>
+
+<div id="battle" class="panel hidden">
+<h2>🎤 DISPUTA DE VOZ</h2>
+<p>Crie uma sala e convide seu amigo para cantar.</p>
+<button onclick="createRoom()">CRIAR SALA</button>
+<div id="roomInfo"></div>
+<hr style="border-color:#263746">
+<h2>ENTRAR EM UMA SALA</h2>
+<input id="roomCode" placeholder="Código da sala">
+<button onclick="joinRoom()">ENTRAR NA SALA</button>
+</div>
+
+<div id="ranking" class="panel hidden">
+<h2>🏆 RANKING</h2>
+<div id="rankingList">Ainda não existem pontuações.</div>
+</div>
+</section>
+
+<section id="game" class="panel hidden">
+<h2>🎵 DISPUTA DE VOZ</h2>
+<p id="roomLabel" class="small"></p>
+<p id="status">Aguardando jogadores...</p>
+
+<div id="lyrics">
+Prepare sua voz! 🎤
+</div>
+
+<button id="singButton" onclick="takeTurn()">🎤 QUERO CANTAR</button>
+
+<div id="singArea" class="hidden">
+<p id="turnText" style="text-align:center">Sua vez de cantar!</p>
+<div id="micLevel"><div id="micBar"></div></div>
+<button id="startMic" onclick="startMic()">COMEÇAR A CANTAR</button>
+<button id="stopMic" class="secondary" onclick="stopMic()" disabled>FINALIZAR CANTO</button>
+</div>
+
+<div id="scoreArea" class="hidden">
+<p style="text-align:center">SUA NOTA</p>
+<div id="score">0</div>
+<p id="scoreMessage" style="text-align:center"></p>
+</div>
+
+<button class="secondary" onclick="leaveGame()">SAIR DA DISPUTA</button>
+<p class="small">A avaliação desta versão é experimental e não reconhece a letra ou a melodia original.</p>
+</section>
+
+</main>
+
+<script>
+let player=null;
+let friends=[];
+let currentRoom=null;
+let audioContext=null;
+let analyser=null;
+let micStream=null;
+let animation=null;
+let volumeSamples=[];
+let startTime=0;
+let singer=null;
+let scores=[];
+
+const prompts=[
+"Hoje eu vou cantar e mostrar minha emoção!",
+"Quando a noite chega, começa a diversão!",
+"Eu vou seguir meu sonho sem olhar para trás!",
+"Minha voz vai ecoar e ninguém vai me parar!",
+"Na batida dessa música eu quero dançar!"
+];
+
+function makeCode(){
+ const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+ let code="";
+ for(let i=0;i<7;i++){
+  if(i===4)code+="-";
+  code+=chars[Math.floor(Math.random()*chars.length)];
+ }
+ return code;
+}
+
+function register(){
+ const n=document.getElementById("name").value.trim();
+ const p=document.getElementById("password").value;
+ if(!n||p.length<4){
+  alert("Digite seu nome e uma senha com pelo menos 4 caracteres.");
+  return;
+ }
+ let saved=localStorage.getItem("voicePlayer");
+ if(saved){
+  player=JSON.parse(saved);
+  player.name=n;
+ }else{
+  player={name:n,code:makeCode(),password:p};
+ }
+ localStorage.setItem("voicePlayer",JSON.stringify(player));
+ openHome();
+}
+
+function openHome(){
+ document.getElementById("register").classList.add("hidden");
+ document.getElementById("home").classList.remove("hidden");
+ document.getElementById("playerName").textContent="Jogador: "+player.name;
+ document.getElementById("myCode").textContent=player.code;
+}
+
+function copyCode(){
+ navigator.clipboard?.writeText(player.code);
+ alert("Código copiado: "+player.code);
+}
+
+function show(id){
+ ["friends","battle","ranking"].forEach(x=>
+  document.getElementById(x).classList.add("hidden"));
+ document.getElementById(id).classList.remove("hidden");
+ if(id==="friends")renderFriends();
+ if(id==="ranking")renderRanking();
+}
+
+function addFriend(){
+ const code=document.getElementById("friendCode").value.trim().toUpperCase();
+ if(!code||code===player.code){
+  alert("Digite um código válido.");
+  return;
+ }
+ if(friends.some(f=>f.code===code)){
+  alert("Esse amigo já está na lista.");
+  return;
+ }
+ friends.push({code:code,name:"Jogador "+code});
+ localStorage.setItem("voiceFriends",JSON.stringify(friends));
+ document.getElementById("friendCode").value="";
+ renderFriends();
+ alert("Amigo adicionado à sua lista local!");
+}
+
+function renderFriends(){
+ friends=JSON.parse(localStorage.getItem("voiceFriends")||"[]");
+ const box=document.getElementById("friendList");
+ box.innerHTML="<h2>MEUS AMIGOS</h2>";
+ if(!friends.length)box.innerHTML+="<p class='small'>Você ainda não adicionou amigos.</p>";
+ friends.forEach(f=>{
+  box.innerHTML+=`<div class="friend">👤 ${f.name}<br><span class="small">${f.code}</span></div>`;
+ });
+}
+
+function createRoom(){
+ currentRoom=makeCode();
+ document.getElementById("roomInfo").innerHTML=
+ `<div class="panel"><h2>SALA CRIADA!</h2>
+ <div class="code">${currentRoom}</div>
+ <button onclick="copyRoom()">COPIAR CÓDIGO DA SALA</button>
+ <button onclick="startGame()">COMEÇAR DISPUTA</button></div>`;
+}
+
+function copyRoom(){
+ navigator.clipboard?.writeText(currentRoom);
+ alert("Código da sala copiado!");
+}
+
+function joinRoom(){
+ const code=document.getElementById("roomCode").value.trim().toUpperCase();
+ if(!code){alert("Digite o código da sala.");return;}
+ currentRoom=code;
+ startGame();
+}
+
+function startGame(){
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("game").classList.remove("hidden");
+ document.getElementById("roomLabel").textContent="SALA: "+currentRoom;
+ document.getElementById("lyrics").textContent=
+ prompts[Math.floor(Math.random()*prompts.length)];
+ document.getElementById("status").textContent="Aperte o botão para tentar cantar!";
+ document.getElementById("scoreArea").classList.add("hidden");
+ document.getElementById("singArea").classList.add("hidden");
+ document.getElementById("singButton").disabled=false;
+ singer=null;
+}
+
+function takeTurn(){
+ if(singer){
+  alert("Alguém já pegou a vez!");
+  return;
+ }
+ singer=player.name;
+ document.getElementById("singButton").disabled=true;
+ document.getElementById("status").textContent="🎤 "+singer+" está cantando!";
+ document.getElementById("singArea").classList.remove("hidden");
+ document.getElementById("turnText").textContent="Sua vez! Cante o trecho acima.";
+}
+
+async function startMic(){
+ try{
+  micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  audioContext=new (window.AudioContext||window.webkitAudioContext)();
+  const source=audioContext.createMediaStreamSource(micStream);
+  analyser=audioContext.createAnalyser();
+  analyser.fftSize=2048;
+  source.connect(analyser);
+  volumeSamples=[];
+  startTime=Date.now();
+  document.getElementById("startMic").disabled=true;
+  document.getElementById("stopMic").disabled=false;
+  measureVoice();
+ }catch(e){
+  alert("Não foi possível abrir o microfone. Permita o acesso à câmera/microfone no navegador.");
+ }
+}
+
+function measureVoice(){
+ if(!analyser)return;
+ const data=new Uint8Array(analyser.fftSize);
+ analyser.getByteTimeDomainData(data);
+ let sum=0;
+ for(let i=0;i<data.length;i++){
+  let v=(data[i]-128)/128;
+  sum+=v*v;
+ }
+ const volume=Math.sqrt(sum/data.length);
+ volumeSamples.push(volume);
+ document.getElementById("micBar").style.width=Math.min(100,volume*500)+"%";
+ animation=requestAnimationFrame(measureVoice);
+}
+
+function stopMic(){
+ if(!micStream)return;
+ cancelAnimationFrame(animation);
+ micStream.getTracks().forEach(t=>t.stop());
+ const duration=(Date.now()-startTime)/1000;
+ const active=volumeSamples.filter(v=>v>.015).length;
+ const average=volumeSamples.reduce((a,b)=>a+b,0)/(volumeSamples.length||1);
+ const activity=active/(volumeSamples.length||1);
+ let score=Math.round(Math.min(100,Math.max(0,
+  activity*75+Math.min(25,average*350)
+  +Math.min(10,duration/2)
+ )));
+ score=Math.min(100,score);
+ showScore(score);
+ document.getElementById("startMic").disabled=false;
+ document.getElementById("stopMic").disabled=true;
+ micStream=null;
+ if(audioContext){audioContext.close();audioContext=null;}
+}
+
+function showScore(score){
+ document.getElementById("scoreArea").classList.remove("hidden");
+ document.getElementById("score").textContent=score;
+ document.getElementById("scoreMessage").textContent=
+ score>=100?"PERFEITO! NOTA MÁXIMA! 🏆":
+ score>=75?"Mandou muito bem! 🔥":
+ score>=45?"Boa tentativa! Continue treinando!":
+ "Tente cantar mais alto e com mais constância!";
+ scores.push({name:player.name,score:score});
+ localStorage.setItem("voiceScores",JSON.stringify(scores));
+ document.getElementById("status").textContent="Disputa finalizada!";
+}
+
+function renderRanking(){
+ scores=JSON.parse(localStorage.getItem("voiceScores")||"[]");
+ scores.sort((a,b)=>b.score-a.score);
+ document.getElementById("rankingList").innerHTML=
+ scores.length?scores.map((s,i)=>
+ `<div class="friend">${i+1}º ${s.name} — <b>${s.score} pontos</b></div>`
+ ).join(""):"Ainda não existem pontuações.";
+}
+
+function leaveGame(){
+ if(micStream)micStream.getTracks().forEach(t=>t.stop());
+ if(audioContext)audioContext.close();
+ cancelAnimationFrame(animation);
+ document.getElementById("game").classList.add("hidden");
+ document.getElementById("home").classList.remove("hidden");
+ show("battle");
+}
+
+try{
+ player=JSON.parse(localStorage.getItem("voicePlayer")||"null");
+ friends=JSON.parse(localStorage.getItem("voiceFriends")||"[]");
+ scores=JSON.parse(localStorage.getItem("voiceScores")||"[]");
+ if(player)openHome();
+}catch(e){}
+</script>
+</body>
+</html>
